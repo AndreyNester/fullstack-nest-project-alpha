@@ -5,7 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 export class ProjectsService {
 	constructor(private readonly prisma: PrismaService) {}
 
-	private async ensureProjectAccess(id: string, userId: string) {
+	async ensureProjectAccess(id: string, userId: string) {
 		const project = await this.prisma.project.findUnique({
 			where: {
 				id,

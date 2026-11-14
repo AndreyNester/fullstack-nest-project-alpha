@@ -3,7 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from './auth/auth.module';
 import { DocumentsModule } from './documents/documents.module';
 import { HealthController } from './health.controller';
-import { PrismaService } from './prisma/prisma.service';
+import { PrismaModule } from './prisma/prisma.module';
 import { ProjectsModule } from './projects/projects.module';
 
 @Module({
@@ -11,6 +11,7 @@ import { ProjectsModule } from './projects/projects.module';
 		ConfigModule.forRoot({
 			isGlobal: true,
 		}),
+		PrismaModule,
 		AuthModule,
 		ProjectsModule,
 		DocumentsModule,

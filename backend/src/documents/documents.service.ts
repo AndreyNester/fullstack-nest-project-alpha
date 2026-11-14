@@ -50,7 +50,7 @@ export class DocumentsService {
 			throw new NotFoundException();
 		}
 
-		this.projectsService['ensureProjectAccess'](projectId, userId);
+		await this.projectsService.ensureProjectAccess(projectId, userId);
 
 		return this.prisma.document.findMany({
 			where: {
@@ -88,7 +88,7 @@ export class DocumentsService {
 	}
 
 	async create(projectId: string, userId: string, data: any) {
-		await new ProjectsService(this.prisma)['ensureProjectAccess'](projectId, userId);
+		await this.projectsService.ensureProjectAccess(projectId, userId);
 
 		return this.prisma.document.create({
 			data: {
