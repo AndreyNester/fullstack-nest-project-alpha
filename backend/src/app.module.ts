@@ -1,23 +1,10 @@
-import { Controller, Get, Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { AuthModule } from './auth';
-import { PrismaService } from './prisma.service';
-import {
-	DocumentsController,
-	DocumentsService,
-	ProjectsController,
-	ProjectsService,
-} from './resources';
-
-@Controller('health')
-class HealthController {
-	@Get()
-	health() {
-		return {
-			status: 'ok',
-		};
-	}
-}
+import { AuthModule } from './auth/auth.module';
+import { DocumentsModule } from './documents/documents.module';
+import { HealthController } from './health.controller';
+import { PrismaService } from './prisma/prisma.service';
+import { ProjectsModule } from './projects/projects.module';
 
 @Module({
 	imports: [
@@ -25,8 +12,10 @@ class HealthController {
 			isGlobal: true,
 		}),
 		AuthModule,
+		ProjectsModule,
+		DocumentsModule,
 	],
-	controllers: [HealthController, ProjectsController, DocumentsController],
-	providers: [PrismaService, ProjectsService, DocumentsService],
+	controllers: [HealthController],
+	providers: [PrismaService],
 })
 export class AppModule {}
