@@ -16,6 +16,6 @@ import { ProjectsModule } from './projects/projects.module';
 		DocumentsModule,
 	],
 	controllers: [HealthController],
-	providers: [PrismaService],
+	providers: [],
 })
 export class AppModule {}

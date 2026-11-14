@@ -4,7 +4,10 @@ import { ProjectsService } from '../projects/projects.service';
 
 @Injectable()
 export class DocumentsService {
-	constructor(private readonly prisma: PrismaService) {}
+	constructor(
+		private readonly prisma: PrismaService,
+		private readonly projectsService: ProjectsService,
+	) {}
 
 	private async ensureDocumentAccess(id: string, userId: string) {
 		const document = await this.prisma.document.findUnique({
@@ -47,7 +50,7 @@ export class DocumentsService {
 			throw new NotFoundException();
 		}
 
-		await new ProjectsService(this.prisma)['ensureProjectAccess'](projectId, userId);
+		this.projectsService['ensureProjectAccess'](projectId, userId);
 
 		return this.prisma.document.findMany({
 			where: {
