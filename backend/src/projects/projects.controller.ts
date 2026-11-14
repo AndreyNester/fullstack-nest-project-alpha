@@ -2,6 +2,8 @@ import type { AuthenticatedRequest } from '../auth/authenticated-request';
 import { Body, Controller, Delete, Get, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ProjectsService } from './projects.service';
+import { CreateProjectDto } from './dto/create-project.dto';
+import { UpdateProjectDto } from './dto/update-project.dto';
 
 @Controller('projects')
 export class ProjectsController {
@@ -21,13 +23,17 @@ export class ProjectsController {
 
 	@UseGuards(AuthGuard('jwt'))
 	@Post()
-	create(@Body() data: any, @Req() request: AuthenticatedRequest) {
+	create(@Body() data: CreateProjectDto, @Req() request: AuthenticatedRequest) {
 		return this.projectsService.create(request.user.sub, data);
 	}
 
 	@UseGuards(AuthGuard('jwt'))
 	@Patch(':id')
-	update(@Param('id') id: string, @Body() data: any, @Req() request: AuthenticatedRequest) {
+	update(
+		@Param('id') id: string,
+		@Body() data: UpdateProjectDto,
+		@Req() request: AuthenticatedRequest,
+	) {
 		return this.projectsService.update(id, request.user.sub, data);
 	}
 
