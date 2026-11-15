@@ -1,5 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { CreateProjectDto } from './dto/create-project.dto';
+import { UpdateProjectDto } from './dto/update-project.dto';
 
 @Injectable()
 export class ProjectsService {
@@ -83,10 +85,10 @@ export class ProjectsService {
 		});
 	}
 
-	async create(userId: string, data: any) {
-		const membership = await this.prisma.workspaceMember.findFirst({
+	async create(workspaceId: string, userId: string, dto: CreateProjectDto) {
+		const membership = await this.prisma.workspaceMember.findUnique({
 			where: {
-				userId,
+				userId_workspaceId: { userId, workspaceId },
 			},
 		});
 		if (!membership) {
@@ -95,21 +97,28 @@ export class ProjectsService {
 
 		return this.prisma.project.create({
 			data: {
-				...data,
-				workspaceId: membership.workspaceId,
+				name: dto.name,
+				description: dto.description,
+				workspaceId,
 				createdById: userId,
 			},
 		});
 	}
 
-	async update(id: string, userId: string, data: any) {
+	async update(id: string, userId: string, dto: UpdateProjectDto) {
 		await this.ensureProjectAccess(id, userId);
+		if (dto.name === undefined && dto.description === undefined) {
+			throw new BadRequestException('At least one field is required');
+		}
 
 		return this.prisma.project.update({
 			where: {
 				id,
 			},
-			data,
+			data: {
+				name: dto.name,
+				description: dto.description,
+			},
 		});
 	}
 

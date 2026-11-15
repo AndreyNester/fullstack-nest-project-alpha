@@ -5,30 +5,34 @@ import { ProjectsService } from './projects.service';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 
-@Controller('projects')
+@Controller()
 export class ProjectsController {
 	constructor(private readonly projectsService: ProjectsService) {}
 
 	@UseGuards(AuthGuard('jwt'))
-	@Get()
+	@Get('projects')
 	list(@Req() request: AuthenticatedRequest) {
 		return this.projectsService.list(request.user.sub);
 	}
 
 	@UseGuards(AuthGuard('jwt'))
-	@Get(':id')
+	@Get('projects/:id')
 	get(@Param('id') id: string, @Req() request: AuthenticatedRequest) {
 		return this.projectsService.get(id, request.user.sub);
 	}
 
 	@UseGuards(AuthGuard('jwt'))
-	@Post()
-	create(@Body() data: CreateProjectDto, @Req() request: AuthenticatedRequest) {
-		return this.projectsService.create(request.user.sub, data);
+	@Post('workspaces/:workspaceId/projects')
+	create(
+		@Param('workspaceId') workspaceId: string,
+		@Body() data: CreateProjectDto,
+		@Req() request: AuthenticatedRequest,
+	) {
+		return this.projectsService.create(workspaceId, request.user.sub, data);
 	}
 
 	@UseGuards(AuthGuard('jwt'))
-	@Patch(':id')
+	@Patch('projects/:id')
 	update(
 		@Param('id') id: string,
 		@Body() data: UpdateProjectDto,
@@ -38,7 +42,7 @@ export class ProjectsController {
 	}
 
 	@UseGuards(AuthGuard('jwt'))
-	@Delete(':id')
+	@Delete('projects/:id')
 	remove(@Param('id') id: string, @Req() request: AuthenticatedRequest) {
 		return this.projectsService.remove(id, request.user.sub);
 	}
