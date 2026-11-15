@@ -1,15 +1,12 @@
 import { DocumentStatus, PrismaClient, ProjectStatus, WorkspaceRole } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
+import { getBcryptRounds } from '../src/auth/bcrypt-rounds';
 
 const prisma = new PrismaClient();
 
 async function main() {
-	const existingUsers = await prisma.user.count();
-	if (existingUsers > 0) {
-		console.log(`Seed skipped: database already contains ${existingUsers} user(s)`);
-		return;
-	}
-
-	const password = 'password123';
+	const rounds = getBcryptRounds();
+	const demoPassword = 'password123';
 	const users = [];
 
 	for (const [email, name] of [
@@ -18,14 +15,17 @@ async function main() {
 		['viewer@example.com', 'Viewer User'],
 		['other@example.com', 'Other User'],
 	]) {
+		const existingUser = await prisma.user.findUnique({ where: { email } });
+		const needsPasswordHash = !existingUser || existingUser.password === demoPassword;
+		const password = needsPasswordHash
+			? await bcrypt.hash(demoPassword, rounds)
+			: existingUser.password;
 		users.push(
 			await prisma.user.upsert({
 				where: {
 					email,
 				},
-				update: {
-					password,
-				},
+				update: needsPasswordHash ? { password } : {},
 				create: {
 					email,
 					name,

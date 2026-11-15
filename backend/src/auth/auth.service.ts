@@ -11,9 +11,12 @@ import { PrismaService } from '../prisma/prisma.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { DeleteAccountDto } from './dto/delete-account.dto';
+import { getBcryptRounds } from './bcrypt-rounds';
 
 @Injectable()
 export class AuthService {
+	private readonly bcryptRounds = getBcryptRounds();
+
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly jwt: JwtService,
@@ -68,7 +71,7 @@ export class AuthService {
 			throw new ConflictException('Email is already in use');
 		}
 
-		const hashedPassword = await bcrypt.hash(password, 12);
+		const hashedPassword = await bcrypt.hash(password, this.bcryptRounds);
 		try {
 			return await this.prisma.user.create({
 				data: { email, name, password: hashedPassword },
