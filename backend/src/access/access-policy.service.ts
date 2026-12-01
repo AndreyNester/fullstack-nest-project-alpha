@@ -1,41 +1,63 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { AccessAction, AccessResource, assertAllowed } from './permissions';
 
 @Injectable()
 export class AccessPolicyService {
 	constructor(private readonly prisma: PrismaService) {}
 
-	async ensureDocumentAccess(id: string, userId: string) {
-		const document = await this.prisma.document.findUnique({
-			where: { id },
-			include: { project: true },
-		});
-		if (!document) {
-			throw new NotFoundException();
-		}
-
-		await this.ensureWorkspaceAccess(document.project.workspaceId, userId);
-
-		return document;
-	}
-
-	async ensureProjectAccess(id: string, userId: string) {
-		const project = await this.prisma.project.findUnique({ where: { id } });
-		if (!project) {
-			throw new NotFoundException();
-		}
-
-		await this.ensureWorkspaceAccess(project.workspaceId, userId);
-
-		return project;
-	}
-
-	async ensureWorkspaceAccess(workspaceId: string, userId: string) {
+	private async requireMembership(
+		userId: string,
+		workspaceId: string,
+		resource: AccessResource,
+		action: AccessAction,
+	) {
 		const membership = await this.prisma.workspaceMember.findUnique({
 			where: { userId_workspaceId: { userId, workspaceId } },
 		});
 		if (!membership) {
 			throw new NotFoundException();
 		}
+		assertAllowed(membership.role, resource, action);
+	}
+
+	async requireWorkspace(
+		userId: string,
+		workspaceId: string,
+		action: AccessAction,
+		resource: AccessResource = 'workspace',
+	) {
+		const workspace = await this.prisma.workspace.findUnique({ where: { id: workspaceId } });
+		if (!workspace) {
+			throw new NotFoundException();
+		}
+		await this.requireMembership(userId, workspace.id, resource, action);
+		return workspace;
+	}
+
+	async requireProject(
+		userId: string,
+		projectId: string,
+		action: AccessAction,
+		resource: AccessResource = 'project',
+	) {
+		const project = await this.prisma.project.findUnique({ where: { id: projectId } });
+		if (!project) {
+			throw new NotFoundException();
+		}
+		await this.requireMembership(userId, project.workspaceId, resource, action);
+		return project;
+	}
+
+	async requireDocument(userId: string, documentId: string, action: AccessAction) {
+		const document = await this.prisma.document.findUnique({
+			where: { id: documentId },
+			include: { project: { select: { workspaceId: true } } },
+		});
+		if (!document) {
+			throw new NotFoundException();
+		}
+		await this.requireMembership(userId, document.project.workspaceId, 'document', action);
+		return document;
 	}
 }

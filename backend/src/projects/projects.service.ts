@@ -23,7 +23,7 @@ export class ProjectsService {
 	}
 
 	async get(id: string, userId: string) {
-		const project = await this.accessPolicyService.ensureProjectAccess(id, userId);
+		const project = await this.accessPolicyService.requireProject(userId, id, 'view');
 		return this.prisma.project.findUnique({
 			where: { id: project.id },
 			include: {
@@ -36,7 +36,7 @@ export class ProjectsService {
 	}
 
 	async create(userId: string, workspaceId: string, dto: CreateProjectDto) {
-		await this.accessPolicyService.ensureWorkspaceAccess(workspaceId, userId);
+		await this.accessPolicyService.requireWorkspace(userId, workspaceId, 'create', 'project');
 
 		return this.prisma.project.create({
 			data: {
@@ -49,10 +49,10 @@ export class ProjectsService {
 	}
 
 	async update(id: string, userId: string, dto: UpdateProjectDto) {
+		await this.accessPolicyService.requireProject(userId, id, 'update');
 		if (dto.name === undefined && dto.description === undefined) {
 			throw new BadRequestException('At least one field is required');
 		}
-		await this.accessPolicyService.ensureProjectAccess(id, userId);
 
 		return this.prisma.project.update({
 			where: { id },
@@ -61,7 +61,7 @@ export class ProjectsService {
 	}
 
 	async remove(id: string, userId: string) {
-		await this.accessPolicyService.ensureProjectAccess(id, userId);
+		await this.accessPolicyService.requireProject(userId, id, 'delete');
 		return this.prisma.project.delete({ where: { id } });
 	}
 }

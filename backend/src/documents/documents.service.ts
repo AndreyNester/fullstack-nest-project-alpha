@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { AccessPolicyService } from '../access/access-policy.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -10,21 +10,16 @@ export class DocumentsService {
 	) {}
 
 	async list(projectId: string, userId: string) {
-		const project = await this.prisma.project.findUnique({
-			where: {
-				id: projectId,
-			},
-		});
-
-		if (!project) {
-			throw new NotFoundException();
-		}
-
-		await this.accessPolicyService.ensureProjectAccess(projectId, userId);
+		const project = await this.accessPolicyService.requireProject(
+			userId,
+			projectId,
+			'view',
+			'document',
+		);
 
 		return this.prisma.document.findMany({
 			where: {
-				projectId,
+				projectId: project.id,
 			},
 			include: {
 				author: {
@@ -39,12 +34,12 @@ export class DocumentsService {
 		});
 	}
 
-	async get(id: string, userId: string) {
-		await this.accessPolicyService.ensureDocumentAccess(id, userId);
+	async get(documentId: string, userId: string) {
+		const document = await this.accessPolicyService.requireDocument(userId, documentId, 'view');
 
 		return this.prisma.document.findUnique({
 			where: {
-				id,
+				id: document.id,
 			},
 			include: {
 				author: {
@@ -58,34 +53,39 @@ export class DocumentsService {
 	}
 
 	async create(projectId: string, userId: string, data: any) {
-		await this.accessPolicyService.ensureProjectAccess(projectId, userId);
+		const project = await this.accessPolicyService.requireProject(
+			userId,
+			projectId,
+			'create',
+			'document',
+		);
 
 		return this.prisma.document.create({
 			data: {
 				...data,
-				projectId,
+				projectId: project.id,
 				authorId: userId,
 			},
 		});
 	}
 
-	async update(id: string, userId: string, data: any) {
-		await this.accessPolicyService.ensureDocumentAccess(id, userId);
+	async update(documentId: string, userId: string, data: any) {
+		const document = await this.accessPolicyService.requireDocument(userId, documentId, 'update');
 
 		return this.prisma.document.update({
 			where: {
-				id,
+				id: document.id,
 			},
 			data,
 		});
 	}
 
-	async remove(id: string, userId: string) {
-		await this.accessPolicyService.ensureDocumentAccess(id, userId);
+	async remove(documentId: string, userId: string) {
+		const document = await this.accessPolicyService.requireDocument(userId, documentId, 'delete');
 
 		return this.prisma.document.delete({
 			where: {
-				id,
+				id: document.id,
 			},
 		});
 	}
