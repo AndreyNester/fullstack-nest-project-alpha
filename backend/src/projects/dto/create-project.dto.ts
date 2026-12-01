@@ -1,6 +1,6 @@
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString, Length, MaxLength } from 'class-validator';
 
+import { IsOptional, IsString, Length, MaxLength } from 'class-validator';
 export class CreateProjectDto {
 	@Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
 	@IsString()

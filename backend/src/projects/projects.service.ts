@@ -1,14 +1,14 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { WorkspaceAccessPolicyService } from '../access/workspace-access.policy';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
-import { ProjectAccessService } from './project-access.service';
 
 @Injectable()
 export class ProjectsService {
 	constructor(
 		private readonly prisma: PrismaService,
-		private readonly access: ProjectAccessService,
+		private readonly workspaceAccessPolicyService: WorkspaceAccessPolicyService,
 	) {}
 
 	async list(userId: string) {
@@ -23,7 +23,7 @@ export class ProjectsService {
 	}
 
 	async get(id: string, userId: string) {
-		const project = await this.access.ensureProjectAccess(id, userId);
+		const project = await this.workspaceAccessPolicyService.ensureProjectAccess(id, userId);
 		return this.prisma.project.findUnique({
 			where: { id: project.id },
 			include: {
@@ -36,7 +36,7 @@ export class ProjectsService {
 	}
 
 	async create(userId: string, workspaceId: string, dto: CreateProjectDto) {
-		await this.access.ensureWorkspaceAccess(workspaceId, userId);
+		await this.workspaceAccessPolicyService.ensureWorkspaceAccess(workspaceId, userId);
 
 		return this.prisma.project.create({
 			data: {
@@ -52,7 +52,7 @@ export class ProjectsService {
 		if (dto.name === undefined && dto.description === undefined) {
 			throw new BadRequestException('At least one field is required');
 		}
-		await this.access.ensureProjectAccess(id, userId);
+		await this.workspaceAccessPolicyService.ensureProjectAccess(id, userId);
 
 		return this.prisma.project.update({
 			where: { id },
@@ -61,7 +61,7 @@ export class ProjectsService {
 	}
 
 	async remove(id: string, userId: string) {
-		await this.access.ensureProjectAccess(id, userId);
+		await this.workspaceAccessPolicyService.ensureProjectAccess(id, userId);
 		return this.prisma.project.delete({ where: { id } });
 	}
 }
