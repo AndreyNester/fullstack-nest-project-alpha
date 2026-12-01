@@ -1,8 +1,8 @@
 import { Module } from '@nestjs/common';
-import { WorkspaceAccessPolicyService } from './workspace-access.policy';
+import { AccessPolicyService } from './access-policy.service';
 
 @Module({
-	providers: [WorkspaceAccessPolicyService],
-	exports: [WorkspaceAccessPolicyService],
+	providers: [AccessPolicyService],
+	exports: [AccessPolicyService],
 })
 export class AccessModule {}

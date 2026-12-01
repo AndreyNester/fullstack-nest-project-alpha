@@ -1,12 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { WorkspaceAccessPolicyService } from '../access/workspace-access.policy';
+import { AccessPolicyService } from '../access/access-policy.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class DocumentsService {
 	constructor(
 		private prisma: PrismaService,
-		private readonly workspaceAccessPolicyService: WorkspaceAccessPolicyService,
+		private readonly accessPolicyService: AccessPolicyService,
 	) {}
 
 	async list(projectId: string, userId: string) {
@@ -20,7 +20,7 @@ export class DocumentsService {
 			throw new NotFoundException();
 		}
 
-		await this.workspaceAccessPolicyService.ensureProjectAccess(projectId, userId);
+		await this.accessPolicyService.ensureProjectAccess(projectId, userId);
 
 		return this.prisma.document.findMany({
 			where: {
@@ -40,7 +40,7 @@ export class DocumentsService {
 	}
 
 	async get(id: string, userId: string) {
-		await this.workspaceAccessPolicyService.ensureDocumentAccess(id, userId);
+		await this.accessPolicyService.ensureDocumentAccess(id, userId);
 
 		return this.prisma.document.findUnique({
 			where: {
@@ -58,7 +58,7 @@ export class DocumentsService {
 	}
 
 	async create(projectId: string, userId: string, data: any) {
-		await this.workspaceAccessPolicyService.ensureProjectAccess(projectId, userId);
+		await this.accessPolicyService.ensureProjectAccess(projectId, userId);
 
 		return this.prisma.document.create({
 			data: {
@@ -70,7 +70,7 @@ export class DocumentsService {
 	}
 
 	async update(id: string, userId: string, data: any) {
-		await this.workspaceAccessPolicyService.ensureDocumentAccess(id, userId);
+		await this.accessPolicyService.ensureDocumentAccess(id, userId);
 
 		return this.prisma.document.update({
 			where: {
@@ -81,7 +81,7 @@ export class DocumentsService {
 	}
 
 	async remove(id: string, userId: string) {
-		await this.workspaceAccessPolicyService.ensureDocumentAccess(id, userId);
+		await this.accessPolicyService.ensureDocumentAccess(id, userId);
 
 		return this.prisma.document.delete({
 			where: {

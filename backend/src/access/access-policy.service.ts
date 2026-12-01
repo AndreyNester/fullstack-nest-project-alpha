@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
-export class WorkspaceAccessPolicyService {
+export class AccessPolicyService {
 	constructor(private readonly prisma: PrismaService) {}
 
 	async ensureDocumentAccess(id: string, userId: string) {

@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { WorkspaceAccessPolicyService } from '../access/workspace-access.policy';
+import { AccessPolicyService } from '../access/access-policy.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
@@ -8,7 +8,7 @@ import { UpdateProjectDto } from './dto/update-project.dto';
 export class ProjectsService {
 	constructor(
 		private readonly prisma: PrismaService,
-		private readonly workspaceAccessPolicyService: WorkspaceAccessPolicyService,
+		private readonly accessPolicyService: AccessPolicyService,
 	) {}
 
 	async list(userId: string) {
@@ -23,7 +23,7 @@ export class ProjectsService {
 	}
 
 	async get(id: string, userId: string) {
-		const project = await this.workspaceAccessPolicyService.ensureProjectAccess(id, userId);
+		const project = await this.accessPolicyService.ensureProjectAccess(id, userId);
 		return this.prisma.project.findUnique({
 			where: { id: project.id },
 			include: {
@@ -36,7 +36,7 @@ export class ProjectsService {
 	}
 
 	async create(userId: string, workspaceId: string, dto: CreateProjectDto) {
-		await this.workspaceAccessPolicyService.ensureWorkspaceAccess(workspaceId, userId);
+		await this.accessPolicyService.ensureWorkspaceAccess(workspaceId, userId);
 
 		return this.prisma.project.create({
 			data: {
@@ -52,7 +52,7 @@ export class ProjectsService {
 		if (dto.name === undefined && dto.description === undefined) {
 			throw new BadRequestException('At least one field is required');
 		}
-		await this.workspaceAccessPolicyService.ensureProjectAccess(id, userId);
+		await this.accessPolicyService.ensureProjectAccess(id, userId);
 
 		return this.prisma.project.update({
 			where: { id },
@@ -61,7 +61,7 @@ export class ProjectsService {
 	}
 
 	async remove(id: string, userId: string) {
-		await this.workspaceAccessPolicyService.ensureProjectAccess(id, userId);
+		await this.accessPolicyService.ensureProjectAccess(id, userId);
 		return this.prisma.project.delete({ where: { id } });
 	}
 }
