@@ -121,7 +121,10 @@ describe('Task 2 RBAC and workspace isolation (e2e)', () => {
 				id: foreignWorkspaceId,
 				name: 'Foreign Workspace',
 				members: {
-					create: { userId: foreignOwner.id, role: WorkspaceRole.OWNER },
+					create: [
+						{ userId: foreignOwner.id, role: WorkspaceRole.OWNER },
+						{ userId: viewer.id, role: WorkspaceRole.VIEWER },
+					],
 				},
 				projects: {
 					create: {
@@ -159,21 +162,35 @@ describe('Task 2 RBAC and workspace isolation (e2e)', () => {
 		await app.close();
 	});
 
-	it('returns 401 for protected workspace, project and document routes without JWT', async () => {
-		await request(app.getHttpServer()).get('/workspaces').expect(401);
-		await request(app.getHttpServer()).get('/projects').expect(401);
-		await request(app.getHttpServer())
-			.get('/projects/' + projectId)
-			.expect(401);
-		await request(app.getHttpServer())
-			.get('/documents/' + documentId)
-			.expect(401);
+	it.each([
+		['get', '/workspaces'],
+		['post', '/workspaces'],
+		['get', `/workspaces/${workspaceId}`],
+		['patch', `/workspaces/${workspaceId}`],
+		['patch', `/workspaces/${workspaceId}/archive`],
+		['delete', `/workspaces/${workspaceId}`],
+		['get', '/projects'],
+		['get', `/workspaces/${workspaceId}/projects`],
+		['post', `/workspaces/${workspaceId}/projects`],
+		['get', `/projects/${projectId}`],
+		['patch', `/projects/${projectId}`],
+		['patch', `/projects/${projectId}/archive`],
+		['delete', `/projects/${projectId}`],
+		['get', `/projects/${projectId}/documents`],
+		['post', `/projects/${projectId}/documents`],
+		['get', `/documents/${documentId}`],
+		['patch', `/documents/${documentId}`],
+		['patch', `/documents/${documentId}/archive`],
+		['delete', `/documents/${documentId}`],
+	] as const)('%s %s returns 401 without a valid JWT', async (method, path) => {
+		await request(app.getHttpServer())[method](path).expect(401);
+		await request(app.getHttpServer())[method](path).set(auth('invalid-token')).expect(401);
 	});
 
 	it('creates a workspace with an OWNER membership and supports idempotent archive', async () => {
 		const created = await request(app.getHttpServer())
 			.post('/workspaces')
-			.set(auth(memberToken))
+			.set(auth(outsiderToken))
 			.send({ name: '  Personal Workspace  ' })
 			.expect(201);
 		createdWorkspaceIds.push(created.body.id);
@@ -186,46 +203,83 @@ describe('Task 2 RBAC and workspace isolation (e2e)', () => {
 		const membership = await prisma.workspaceMember.findUniqueOrThrow({
 			where: {
 				userId_workspaceId: {
-					userId: memberId,
+					userId: outsiderId,
 					workspaceId: created.body.id,
 				},
 			},
 		});
 		expect(membership.role).toBe(WorkspaceRole.OWNER);
 
+		const child = await prisma.project.create({
+			data: {
+				name: 'Workspace archive project',
+				workspaceId: created.body.id,
+				createdById: outsiderId,
+				documents: {
+					create: { title: 'Workspace archive document', content: '', authorId: outsiderId },
+				},
+			},
+			include: { documents: true },
+		});
+
 		await request(app.getHttpServer())
 			.patch('/workspaces/' + created.body.id)
-			.set(auth(memberToken))
+			.set(auth(outsiderToken))
 			.send({ name: 'Renamed Workspace', status: 'ARCHIVED' })
 			.expect(200)
 			.expect((response) => expect(response.body.status).toBe('ACTIVE'));
 
 		await request(app.getHttpServer())
 			.patch('/workspaces/' + created.body.id + '/archive')
-			.set(auth(memberToken))
+			.set(auth(outsiderToken))
 			.expect(200)
 			.expect((response) => expect(response.body.status).toBe('ARCHIVED'));
 
 		await request(app.getHttpServer())
 			.patch('/workspaces/' + created.body.id + '/archive')
-			.set(auth(memberToken))
+			.set(auth(outsiderToken))
 			.expect(200)
 			.expect((response) => expect(response.body.status).toBe('ARCHIVED'));
 
 		await request(app.getHttpServer())
 			.get('/workspaces/' + created.body.id)
-			.set(auth(memberToken))
+			.set(auth(outsiderToken))
+			.expect(200)
+			.expect((response) => expect(response.body.status).toBe('ARCHIVED'));
+		await request(app.getHttpServer())
+			.get('/projects/' + child.id)
+			.set(auth(outsiderToken))
+			.expect(200)
+			.expect((response) => expect(response.body.status).toBe('ACTIVE'));
+		await request(app.getHttpServer())
+			.get('/documents/' + child.documents[0].id)
+			.set(auth(outsiderToken))
+			.expect(200)
+			.expect((response) => expect(response.body.status).toBe('DRAFT'));
+		await request(app.getHttpServer())
+			.get('/workspaces')
+			.set(auth(outsiderToken))
+			.expect(200)
+			.expect((response) => {
+				expect(response.body).toEqual([
+					expect.objectContaining({ id: created.body.id, status: 'ARCHIVED' }),
+				]);
+			});
+		await request(app.getHttpServer())
+			.patch('/workspaces/' + created.body.id)
+			.set(auth(outsiderToken))
+			.send({ name: 'Archived workspace renamed' })
 			.expect(200);
 
 		await request(app.getHttpServer())
 			.delete('/workspaces/' + created.body.id)
-			.set(auth(memberToken))
+			.set(auth(outsiderToken))
 			.expect(200);
 		createdWorkspaceIds.splice(createdWorkspaceIds.indexOf(created.body.id), 1);
 
 		await request(app.getHttpServer())
 			.get('/workspaces/' + created.body.id)
-			.set(auth(memberToken))
+			.set(auth(outsiderToken))
 			.expect(404);
 	});
 
@@ -300,24 +354,38 @@ describe('Task 2 RBAC and workspace isolation (e2e)', () => {
 			.set(auth(memberToken))
 			.send({ name: 'Member Project', description: 'Created by member' })
 			.expect(201);
+		expect(project.body.createdById).toBe(memberId);
 
 		await request(app.getHttpServer())
-			.patch('/projects/' + project.body.id)
+			.patch('/projects/' + projectId)
 			.set(auth(memberToken))
-			.send({ name: 'Member Project Updated' })
-			.expect(200);
+			.send({ name: 'Owner project updated by member' })
+			.expect(200)
+			.expect(({ body }) => {
+				expect(body).toMatchObject({
+					name: 'Owner project updated by member',
+					createdById: ownerId,
+				});
+			});
 
 		const document = await request(app.getHttpServer())
 			.post('/projects/' + project.body.id + '/documents')
 			.set(auth(memberToken))
 			.send({ title: 'Member Document', content: '' })
 			.expect(201);
+		expect(document.body.authorId).toBe(memberId);
 
 		await request(app.getHttpServer())
-			.patch('/documents/' + document.body.id)
+			.patch('/documents/' + documentId)
 			.set(auth(memberToken))
-			.send({ content: 'Updated' })
-			.expect(200);
+			.send({ content: 'Owner document updated by member' })
+			.expect(200)
+			.expect(({ body }) => {
+				expect(body).toMatchObject({
+					content: 'Owner document updated by member',
+					authorId: ownerId,
+				});
+			});
 
 		await request(app.getHttpServer())
 			.patch('/projects/' + project.body.id + '/archive')
@@ -423,7 +491,7 @@ describe('Task 2 RBAC and workspace isolation (e2e)', () => {
 			.expect(404);
 	});
 
-	it('isolates global and nested lists at the Prisma query level', async () => {
+	it('isolates global lists by membership and nested lists by workspace', async () => {
 		const workspaces = await request(app.getHttpServer())
 			.get('/workspaces')
 			.set(auth(ownerToken))
@@ -446,11 +514,19 @@ describe('Task 2 RBAC and workspace isolation (e2e)', () => {
 
 		const nested = await request(app.getHttpServer())
 			.get('/workspaces/' + workspaceId + '/projects')
-			.set(auth(ownerToken))
+			.set(auth(viewerToken))
 			.expect(200);
+		expect(nested.body).toContainEqual(expect.objectContaining({ id: projectId }));
 		expect(
 			nested.body.every((project: { workspaceId: string }) => project.workspaceId === workspaceId),
 		).toBe(true);
+		const nestedForeign = await request(app.getHttpServer())
+			.get('/workspaces/' + foreignWorkspaceId + '/projects')
+			.set(auth(viewerToken))
+			.expect(200);
+		expect(nestedForeign.body).toEqual([
+			expect.objectContaining({ id: foreignProjectId, workspaceId: foreignWorkspaceId }),
+		]);
 
 		const outsiderWorkspaces = await request(app.getHttpServer())
 			.get('/workspaces')
@@ -501,9 +577,18 @@ describe('Task 2 RBAC and workspace isolation (e2e)', () => {
 		const projectUpdated = await request(app.getHttpServer())
 			.patch('/projects/' + project.body.id)
 			.set(auth(ownerToken))
-			.send({ name: 'Still Active', status: 'ARCHIVED' })
+			.send({
+				name: 'Still Active',
+				workspaceId: foreignWorkspaceId,
+				createdById: outsiderId,
+				status: 'ARCHIVED',
+			})
 			.expect(200);
-		expect(projectUpdated.body.status).toBe('ACTIVE');
+		expect(projectUpdated.body).toMatchObject({
+			workspaceId,
+			createdById: ownerId,
+			status: 'ACTIVE',
+		});
 
 		const updated = await request(app.getHttpServer())
 			.patch('/documents/' + document.body.id)
@@ -630,6 +715,17 @@ describe('Task 2 RBAC and workspace isolation (e2e)', () => {
 			.set(auth(ownerToken))
 			.send({ title: 'Frontend Document Updated', content: 'Saved' })
 			.expect(200);
+		await request(app.getHttpServer())
+			.get('/documents/' + created.body.id)
+			.set(auth(ownerToken))
+			.expect(200)
+			.expect(({ body }) => {
+				expect(body).toMatchObject({
+					projectId,
+					title: 'Frontend Document Updated',
+					content: 'Saved',
+				});
+			});
 	});
 
 	it('allows only OWNER to delete project and document resources', async () => {
