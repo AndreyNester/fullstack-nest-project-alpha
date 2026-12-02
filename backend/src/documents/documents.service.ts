@@ -1,32 +1,27 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { AccessPolicyService } from '../access/access-policy.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { ProjectAccessService } from '../projects/project-access.service';
-import { DocumentAccessService } from './document-access.service';
+import { CreateDocumentDto } from './dto/create-document.dto';
+import { UpdateDocumentDto } from './dto/update-document.dto';
 
 @Injectable()
 export class DocumentsService {
 	constructor(
 		private prisma: PrismaService,
-		private projectAccess: ProjectAccessService,
-		private documentAccess: DocumentAccessService,
+		private readonly accessPolicyService: AccessPolicyService,
 	) {}
 
 	async list(projectId: string, userId: string) {
-		const project = await this.prisma.project.findUnique({
-			where: {
-				id: projectId,
-			},
-		});
-
-		if (!project) {
-			throw new NotFoundException();
-		}
-
-		await this.projectAccess.ensureProjectAccess(projectId, userId);
+		const project = await this.accessPolicyService.requireProject(
+			userId,
+			projectId,
+			'view',
+			'document',
+		);
 
 		return this.prisma.document.findMany({
 			where: {
-				projectId,
+				projectId: project.id,
 			},
 			include: {
 				author: {
@@ -41,12 +36,12 @@ export class DocumentsService {
 		});
 	}
 
-	async get(id: string, userId: string) {
-		await this.documentAccess.ensureDocumentAccess(id, userId);
+	async get(documentId: string, userId: string) {
+		const document = await this.accessPolicyService.requireDocument(userId, documentId, 'view');
 
 		return this.prisma.document.findUnique({
 			where: {
-				id,
+				id: document.id,
 			},
 			include: {
 				author: {
@@ -59,35 +54,61 @@ export class DocumentsService {
 		});
 	}
 
-	async create(projectId: string, userId: string, data: any) {
-		await this.projectAccess.ensureProjectAccess(projectId, userId);
+	async create(projectId: string, userId: string, data: CreateDocumentDto) {
+		const { title, content } = data;
+		const project = await this.accessPolicyService.requireProject(
+			userId,
+			projectId,
+			'create',
+			'document',
+		);
 
 		return this.prisma.document.create({
 			data: {
-				...data,
-				projectId,
+				title,
+				content,
+				projectId: project.id,
 				authorId: userId,
 			},
 		});
 	}
 
-	async update(id: string, userId: string, data: any) {
-		await this.documentAccess.ensureDocumentAccess(id, userId);
+	async update(documentId: string, userId: string, data: UpdateDocumentDto) {
+		const document = await this.accessPolicyService.requireDocument(userId, documentId, 'update');
 
+		const { title, content } = data;
+		if (title === undefined && content === undefined) {
+			throw new BadRequestException('At least one field is required');
+		}
 		return this.prisma.document.update({
 			where: {
-				id,
+				id: document.id,
 			},
-			data,
+			data: {
+				title,
+				content,
+			},
 		});
 	}
 
-	async remove(id: string, userId: string) {
-		await this.documentAccess.ensureDocumentAccess(id, userId);
+	async remove(documentId: string, userId: string) {
+		const document = await this.accessPolicyService.requireDocument(userId, documentId, 'delete');
 
 		return this.prisma.document.delete({
 			where: {
-				id,
+				id: document.id,
+			},
+		});
+	}
+
+	async archiveDocument(userId: string, documentId: string) {
+		await this.accessPolicyService.requireDocument(userId, documentId, 'archive');
+		return this.prisma.document.update({
+			where: {
+				id: documentId,
+			},
+			data: {
+				status: 'ARCHIVED',
 			},
 		});
 	}

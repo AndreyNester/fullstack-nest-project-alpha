@@ -9,9 +9,13 @@ datasource db {
 
 enum WorkspaceRole {
   OWNER
-  ADMIN
   MEMBER
   VIEWER
+}
+
+enum WorkspaceStatus {
+  ACTIVE
+  ARCHIVED
 }
 
 enum ProjectStatus {
@@ -44,6 +48,7 @@ model Workspace {
   updatedAt DateTime          @updatedAt
   members   WorkspaceMember[]
   projects  Project[]
+  status    WorkspaceStatus   @default(ACTIVE)
 }
 
 model WorkspaceMember {

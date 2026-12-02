@@ -3,10 +3,10 @@ import * as bcrypt from 'bcrypt';
 
 const seedPassword = 'password123';
 const seedUsers = [
-	['admin@example.com', 'Admin User'],
-	['member@example.com', 'Member User'],
-	['viewer@example.com', 'Viewer User'],
-	['other@example.com', 'Other User'],
+	{ email: 'admin@example.com', name: 'Admin User', role: WorkspaceRole.OWNER },
+	{ email: 'member@example.com', name: 'Member User', role: WorkspaceRole.MEMBER },
+	{ email: 'viewer@example.com', name: 'Viewer User', role: WorkspaceRole.VIEWER },
+	{ email: 'other@example.com', name: 'Other User', role: null },
 ] as const;
 
 export async function seedDatabase(prisma: PrismaClient) {
@@ -17,7 +17,7 @@ export async function seedDatabase(prisma: PrismaClient) {
 	}
 
 	const existingSeedUsers = await prisma.user.findMany({
-		where: { email: { in: seedUsers.map(([email]) => email) } },
+		where: { email: { in: seedUsers.map(({ email }) => email) } },
 		select: { id: true, password: true },
 	});
 	const usersWithInvalidPasswords = (
@@ -44,32 +44,20 @@ export async function seedDatabase(prisma: PrismaClient) {
 	}
 
 	const passwordHash = await bcrypt.hash(seedPassword, bcryptRounds);
-	const users = [];
+	const members = [];
 
-	for (const [email, name] of seedUsers) {
-		users.push(
-			await prisma.user.upsert({
-				where: {
-					email,
-				},
-				update: {
-					password: passwordHash,
-				},
-				create: {
-					email,
-					name,
-					password: passwordHash,
-				},
-			}),
-		);
+	for (const { email, name, role } of seedUsers) {
+		const user = await prisma.user.upsert({
+			where: { email },
+			update: { password: passwordHash },
+			create: { email, name, password: passwordHash },
+		});
+		if (role !== null) {
+			members.push({ userId: user.id, role });
+		}
 	}
 
-	const roles = [
-		WorkspaceRole.OWNER,
-		WorkspaceRole.ADMIN,
-		WorkspaceRole.MEMBER,
-		WorkspaceRole.VIEWER,
-	];
+	const contributors = members.filter(({ role }) => role !== WorkspaceRole.VIEWER);
 
 	for (let workspaceIndex = 0; workspaceIndex < 3; workspaceIndex++) {
 		const workspace = await prisma.workspace.upsert({
@@ -83,21 +71,19 @@ export async function seedDatabase(prisma: PrismaClient) {
 			},
 		});
 
-		for (let userIndex = 0; userIndex < users.length; userIndex++) {
+		for (const { userId, role } of members) {
 			await prisma.workspaceMember.upsert({
 				where: {
 					userId_workspaceId: {
-						userId: users[userIndex].id,
+						userId,
 						workspaceId: workspace.id,
 					},
 				},
-				update: {
-					role: roles[(userIndex + workspaceIndex) % roles.length],
-				},
+				update: { role },
 				create: {
-					userId: users[userIndex].id,
+					userId,
 					workspaceId: workspace.id,
-					role: roles[(userIndex + workspaceIndex) % roles.length],
+					role,
 				},
 			});
 		}
@@ -114,7 +100,7 @@ export async function seedDatabase(prisma: PrismaClient) {
 					name: `${['Backend Platform', 'Product Knowledge', 'Internal Documentation'][projectIndex % 3]} ${projectIndex + 1}`,
 					description: 'Учебный production-like проект',
 					status: projectIndex % 9 === 0 ? ProjectStatus.ARCHIVED : ProjectStatus.ACTIVE,
-					createdById: users[(projectIndex + workspaceIndex) % users.length].id,
+					createdById: contributors[(projectIndex + workspaceIndex) % contributors.length].userId,
 				},
 			});
 
@@ -127,7 +113,7 @@ export async function seedDatabase(prisma: PrismaClient) {
 					create: {
 						id: `seed-document-${workspaceIndex}-${projectIndex}-${documentIndex}`,
 						projectId: project.id,
-						authorId: users[(documentIndex + projectIndex) % users.length].id,
+						authorId: contributors[(documentIndex + projectIndex) % contributors.length].userId,
 						title: `Document ${documentIndex + 1}: API and architecture`,
 						content:
 							`Учебный документ ${documentIndex + 1}. Архитектура, API, database migrations and deployment notes. `.repeat(
