@@ -32,4 +32,10 @@ export class ProjectsController {
 	remove(@Param('projectId') projectId: string, @Req() request: AuthenticatedRequest) {
 		return this.projectsService.remove(projectId, request.user.sub);
 	}
+
+	@Patch(':projectId/archive')
+	archiveProject(@Req() req: AuthenticatedRequest, @Param('projectId') projectId: string) {
+		const userId = req.user.sub;
+		return this.projectsService.archiveProject(userId, projectId);
+	}
 }

@@ -64,4 +64,28 @@ export class ProjectsService {
 		await this.accessPolicyService.requireProject(userId, id, 'delete');
 		return this.prisma.project.delete({ where: { id } });
 	}
+
+	async getProjectsByWorkspaceId(userId: string, workspaceId: string) {
+		await this.accessPolicyService.requireWorkspace(userId, workspaceId, 'view', 'project');
+		return await this.prisma.project.findMany({
+			where: {
+				workspaceId,
+			},
+			orderBy: {
+				updatedAt: 'desc',
+			},
+		});
+	}
+
+	async archiveProject(userId: string, projectId: string) {
+		await this.accessPolicyService.requireProject(userId, projectId, 'archive', 'project');
+		return this.prisma.project.update({
+			where: {
+				id: projectId,
+			},
+			data: {
+				status: 'ARCHIVED',
+			},
+		});
+	}
 }
