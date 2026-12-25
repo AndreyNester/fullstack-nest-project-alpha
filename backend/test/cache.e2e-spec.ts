@@ -405,7 +405,13 @@ describeWithRedis('Task 4 Redis cache-aside (e2e)', () => {
 		expect(hitIds).not.toContain(foreignIsolationDocumentId);
 	});
 
-	it('bumps workspace version after every project mutation', async () => {
+	it('bumps workspace version and refreshes cached reads after every project mutation', async () => {
+		const readList = async () => {
+			const response = await listProjects(ownerToken).expect(200);
+			expect(await redis.ttl(await rememberProjectKey())).toBeGreaterThan(0);
+			return response.body;
+		};
+		await readList();
 		let previous = Number(await version());
 		const created = await request(app.getHttpServer())
 			.post(`/workspaces/${ids.workspace}/projects`)
@@ -413,6 +419,9 @@ describeWithRedis('Task 4 Redis cache-aside (e2e)', () => {
 			.send({ name: 'Task 4 Mutation Project' })
 			.expect(201);
 		expect(Number(await version())).toBe(previous + 1);
+		expect(await readList()).toContainEqual(
+			expect.objectContaining({ id: created.body.id, name: 'Task 4 Mutation Project' }),
+		);
 
 		previous = Number(await version());
 		await request(app.getHttpServer())
@@ -421,6 +430,9 @@ describeWithRedis('Task 4 Redis cache-aside (e2e)', () => {
 			.send({ name: 'Task 4 Mutation Project Updated' })
 			.expect(200);
 		expect(Number(await version())).toBe(previous + 1);
+		expect(await readList()).toContainEqual(
+			expect.objectContaining({ id: created.body.id, name: 'Task 4 Mutation Project Updated' }),
+		);
 
 		previous = Number(await version());
 		await request(app.getHttpServer())
@@ -428,6 +440,9 @@ describeWithRedis('Task 4 Redis cache-aside (e2e)', () => {
 			.set(auth(memberToken))
 			.expect(200);
 		expect(Number(await version())).toBe(previous + 1);
+		expect(await readList()).toContainEqual(
+			expect.objectContaining({ id: created.body.id, status: 'ARCHIVED' }),
+		);
 
 		previous = Number(await version());
 		await request(app.getHttpServer())
@@ -435,6 +450,7 @@ describeWithRedis('Task 4 Redis cache-aside (e2e)', () => {
 			.set(auth(ownerToken))
 			.expect(200);
 		expect(Number(await version())).toBe(previous + 1);
+		expect(await readList()).not.toContainEqual(expect.objectContaining({ id: created.body.id }));
 	});
 
 	it('does not change another workspace version after a local mutation', async () => {
@@ -460,16 +476,34 @@ describeWithRedis('Task 4 Redis cache-aside (e2e)', () => {
 			.get(`/workspaces/${ids.foreignWorkspace}/projects`)
 			.set(auth(foreignOwnerToken))
 			.expect(200);
+		cacheKeys.add(cache.projectsKey(ids.foreignWorkspace, String(foreignBefore)));
 	});
 
-	it('bumps workspace version after every document mutation', async () => {
+	it('bumps workspace version and refreshes cached reads after every document mutation', async () => {
+		const query = 'Task 4 Mutation Document';
+		const readSearch = async () => {
+			const response = await searchDocuments(ownerToken, query).expect(200);
+			expect(await redis.ttl(await rememberSearchKey(query))).toBeGreaterThan(0);
+			return response.body;
+		};
+		const documentCount = async () => {
+			const response = await listProjects(ownerToken).expect(200);
+			const project = response.body.find((item: { id: string }) => item.id === ids.project);
+			return project._count.documents;
+		};
+		const initialCount = await documentCount();
+		await readSearch();
 		let previous = Number(await version());
 		const created = await request(app.getHttpServer())
 			.post(`/projects/${ids.project}/documents`)
 			.set(auth(memberToken))
-			.send({ title: 'Task 4 Mutation Document', content: '' })
+			.send({ title: query, content: '' })
 			.expect(201);
 		expect(Number(await version())).toBe(previous + 1);
+		expect(await readSearch()).toContainEqual(
+			expect.objectContaining({ id: created.body.id, title: query }),
+		);
+		expect(await documentCount()).toBe(initialCount + 1);
 
 		previous = Number(await version());
 		await request(app.getHttpServer())
@@ -478,6 +512,9 @@ describeWithRedis('Task 4 Redis cache-aside (e2e)', () => {
 			.send({ title: 'Task 4 Mutation Document Updated' })
 			.expect(200);
 		expect(Number(await version())).toBe(previous + 1);
+		expect(await readSearch()).toContainEqual(
+			expect.objectContaining({ id: created.body.id, title: 'Task 4 Mutation Document Updated' }),
+		);
 
 		previous = Number(await version());
 		await request(app.getHttpServer())
@@ -485,6 +522,10 @@ describeWithRedis('Task 4 Redis cache-aside (e2e)', () => {
 			.set(auth(memberToken))
 			.expect(200);
 		expect(Number(await version())).toBe(previous + 1);
+		expect(await readSearch()).toContainEqual(
+			expect.objectContaining({ id: created.body.id, status: 'ARCHIVED' }),
+		);
+		expect(await documentCount()).toBe(initialCount + 1);
 
 		previous = Number(await version());
 		await request(app.getHttpServer())
@@ -492,6 +533,8 @@ describeWithRedis('Task 4 Redis cache-aside (e2e)', () => {
 			.set(auth(ownerToken))
 			.expect(200);
 		expect(Number(await version())).toBe(previous + 1);
+		expect(await readSearch()).not.toContainEqual(expect.objectContaining({ id: created.body.id }));
+		expect(await documentCount()).toBe(initialCount);
 	});
 
 	it('coalesces concurrent project-list misses without mocking PostgreSQL', async () => {

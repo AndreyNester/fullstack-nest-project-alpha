@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { DocumentStatus } from '@prisma/client';
+import { CacheService } from '../cache/cache.service';
 import { AccessPolicyService } from '../access/access-policy.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateDocumentDto } from './dto/create-document.dto';
@@ -8,7 +9,7 @@ import { UpdateDocumentDto } from './dto/update-document.dto';
 
 const searchSimilarityThreshold = '0.3';
 
-interface SearchDocumentRow {
+export interface SearchDocumentRow {
 	id: string;
 	projectId: string;
 	title: string;
@@ -23,11 +24,10 @@ export class DocumentsService {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly accessPolicy: AccessPolicyService,
+		private readonly cache: CacheService,
 	) {}
 
-	async search(userId: string, workspaceId: string, dto: SearchDocumentsQueryDto) {
-		await this.accessPolicy.requireWorkspace(userId, workspaceId, 'view', 'document');
-
+	private async loadSearchResults(workspaceId: string, dto: SearchDocumentsQueryDto) {
 		const rows = await this.prisma.$transaction(async (transaction) => {
 			await transaction.$queryRaw`
 				SELECT
@@ -84,6 +84,18 @@ export class DocumentsService {
 			author: { name: row.authorName },
 			score: row.score,
 		}));
+		return rows;
+	}
+	async search(userId: string, workspaceId: string, dto: SearchDocumentsQueryDto) {
+		await this.accessPolicy.requireWorkspace(userId, workspaceId, 'view', 'document');
+
+		const load = () => this.loadSearchResults(workspaceId, dto);
+
+		const version = await this.cache.getWorkspaceVersion(workspaceId);
+		if (version === null) return load();
+
+		const key = this.cache.searchKey(workspaceId, version, dto);
+		return this.cache.remember(key, this.cache.searchTtlSeconds, load);
 	}
 
 	async list(userId: string, projectId: string) {
@@ -113,8 +125,9 @@ export class DocumentsService {
 	}
 
 	async create(userId: string, projectId: string, dto: CreateDocumentDto) {
-		await this.accessPolicy.requireProject(userId, projectId, 'create', 'document');
-		return this.prisma.document.create({
+		const project = await this.accessPolicy.requireProject(userId, projectId, 'create', 'document');
+
+		const created = await this.prisma.document.create({
 			data: {
 				title: dto.title,
 				content: dto.content,
@@ -122,36 +135,50 @@ export class DocumentsService {
 				authorId: userId,
 			},
 		});
+
+		await this.cache.invalidateWorkspace(project.workspaceId);
+		return created;
 	}
 
 	async update(userId: string, documentId: string, dto: UpdateDocumentDto) {
-		await this.accessPolicy.requireDocument(userId, documentId, 'update');
+		const document = await this.accessPolicy.requireDocument(userId, documentId, 'update');
 
 		if (dto.title === undefined && dto.content === undefined) {
 			throw new BadRequestException('At least one field is required');
 		}
 
-		return this.prisma.document.update({
+		const updated = await this.prisma.document.update({
 			where: { id: documentId },
 			data: {
 				title: dto.title,
 				content: dto.content,
 			},
 		});
+
+		await this.cache.invalidateWorkspace(document.project.workspaceId);
+		return updated;
 	}
 
 	async archive(userId: string, documentId: string) {
-		await this.accessPolicy.requireDocument(userId, documentId, 'archive');
-		return this.prisma.document.update({
+		const document = await this.accessPolicy.requireDocument(userId, documentId, 'archive');
+
+		const archived = await this.prisma.document.update({
 			where: { id: documentId },
 			data: { status: DocumentStatus.ARCHIVED },
 		});
+
+		await this.cache.invalidateWorkspace(document.project.workspaceId);
+		return archived;
 	}
 
 	async remove(userId: string, documentId: string) {
-		await this.accessPolicy.requireDocument(userId, documentId, 'delete');
-		return this.prisma.document.delete({
+		const document = await this.accessPolicy.requireDocument(userId, documentId, 'delete');
+
+		const removed = await this.prisma.document.delete({
 			where: { id: documentId },
 		});
+
+		await this.cache.invalidateWorkspace(document.project.workspaceId);
+		return removed;
 	}
 }
